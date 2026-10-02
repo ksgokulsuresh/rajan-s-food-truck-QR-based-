@@ -1,0 +1,25 @@
+import outletDefaults from './outlet-defaults.json';
+import {env} from 'cloudflare:workers';
+import {menu,outlets,type Item} from './menu';
+import profiles from './profiles.json';
+export const runtime=env as any;
+export const db=()=>{if(!runtime.DB)throw Error('Ordering is temporarily unavailable. Please try again later.');return runtime.DB as D1Database};
+export const now=()=>new Date().toISOString();
+export const id=()=>crypto.randomUUID().replaceAll('-','');
+export const parse=(s:any,f:any={})=>{try{return JSON.parse(s)}catch{return f}};
+export const stmt=(sql:string,...values:any[])=>db().prepare(sql).bind(...values);
+export const first=async(sql:string,...v:any[])=>await stmt(sql,...v).first() as any;
+export const all=async(sql:string,...v:any[])=>(await stmt(sql,...v).all()).results as any[];
+export function auditStmt(actor:string,action:string,target:string,outlet:string|null=null,data:any={}){return stmt('INSERT INTO audit (id,actor,outlet,action,target,data,created_at) VALUES (?,?,?,?,?,?,?)',id(),actor,outlet,action,target,JSON.stringify(data),now())}
+export async function seed(){await db().batch([stmt("UPDATE outlet_config SET data=json_patch(?,data),revision=revision+1 WHERE json_type(data,'$.operational_whatsapp') IS NULL",JSON.stringify(outletDefaults)),stmt('INSERT OR IGNORE INTO settings (id,data) VALUES (?,?)','token_policy',JSON.stringify({scope:'outlet',reset:'daily',start:1,padding:3})),...outlets.map(o=>stmt('INSERT OR IGNORE INTO outlet_config (id,data,revision) VALUES (?,?,1)',o.id,JSON.stringify({...outletDefaults,...o,review:(profiles as any).reviews[o.id]||'',closed:false,ordering_enabled:false,tax_percent:0,service_percent:0,location:o.name,hours:'',opening:'',closing:''}))),stmt('INSERT OR IGNORE INTO settings (id,data) VALUES (?,?)','brand',JSON.stringify((profiles as any).social)),stmt('INSERT OR IGNORE INTO settings (id,data) VALUES (?,?)','subscription',JSON.stringify({plan:'Unconfigured',status:'Trial',locations:4,features:[]}))]);}
+export async function catalog(outlet:string){const c=await first('SELECT * FROM outlet_config WHERE id=?',outlet);if(!c)throw Error('Please select a valid outlet.');const overrides=await all('SELECT * FROM menu_overrides WHERE outlet IN (?,?)','global',outlet);const items=menu.map(i=>({...i,...parse(overrides.find(o=>o.outlet==='global'&&o.item===i.id)?.data),...parse(overrides.find(o=>o.outlet===outlet&&o.item===i.id)?.data)})) as Item[];return {items,settings:{...outletDefaults,...parse(c.data)},revision:c.revision};}
+export function customer(req:Request){const c=(req.headers.get('cookie')||'').match(/(?:^|; )rajan_customer=([a-f0-9]{64})(?:;|$)/)?.[1];return c||id()+id()}
+export async function member(req:Request){const email=req.headers.get('oai-authenticated-user-email')?.toLowerCase();const uid=req.headers.get('oai-authenticated-user-id');if(!email||!uid)return null;const s=await first('SELECT * FROM staff WHERE email=? AND enabled=1',email);if(!s)return null;return {...s,outlets:parse(s.outlets,[]),permissions:parse(s.permissions,[])};}
+export {can} from './policy';
+export function permitted(s:any,o:string){return ['Owner','Super Admin'].includes(s.role)||s.outlets.includes(o)}
+export async function limit(key:string,max=30){const slot=Math.floor(Date.now()/60000),k=key+':'+slot;const r=await first('INSERT INTO rate_limits (id,count,expires_at) VALUES (?,1,?) ON CONFLICT(id) DO UPDATE SET count=count+1 RETURNING count',k,(slot+2)*60000);if(r.count>max)throw Error('Too many attempts. Please wait a minute and try again.');await stmt('DELETE FROM rate_limits WHERE expires_at < ?',Date.now()).run();}
+export const serialize=(o:any)=>{const {mobile_encrypted,customer,...safe}=o;return {...safe,items:parse(o.items,[]),mobile_masked:o.mobile_last4?'+91 ••••••'+o.mobile_last4:null};};
+export const publicOutlet=(o:any)=>{const {operational_whatsapp,fallback_enabled,customer_whatsapp_enabled,token_start,token_reset,token_padding,...safe}=o;return safe;};
+export async function ownSession(session:string,c:string){const s=await first('SELECT s.* FROM sessions s JOIN session_members m ON m.session=s.id WHERE s.id=? AND m.customer=?',session,c);if(!s||s.status==='Closed')throw Error('Please scan an active table QR to join your table.');return s;}
+export function checkOpen(c:any){if(c.closed)throw Error('This outlet is temporarily closed. Choose another location.');if(!c.ordering_enabled)throw Error('Online ordering is being set up for this outlet. Please order with the Rajan’s team.');if(c.opening&&c.closing){const time=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());const open=c.opening<c.closing?(time>=c.opening&&time<c.closing):(time>=c.opening||time<c.closing);if(!open)throw Error('This outlet is outside its ordering hours: '+c.opening+'–'+c.closing+' IST.');}}
+export function safeLink(s:any){if(!s)return '';const u=new URL(String(s));if(u.protocol!=='https:')throw Error('Please use an HTTPS link.');return u.toString()}

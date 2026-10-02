@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1789352282110,
+      "tag": "0000_dashing_the_leader",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1789354940385,
+      "tag": "0001_quiet_fenris",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1789370306752,
+      "tag": "0002_hard_dormammu",
+      "breakpoints": true
+    }
+  ]
+}

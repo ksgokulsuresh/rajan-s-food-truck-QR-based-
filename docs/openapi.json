@@ -1,0 +1,257 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rajan\u2019s canonical platform API",
+    "version": "1.1.0",
+    "description": "Canonical ordering with encrypted customer contacts, verified payments, customer tokens, server-triggered notification outbox and independent POS adapter."
+  },
+  "paths": {
+    "/api/platform": {
+      "get": {
+        "summary": "Read menu and public outlet configuration",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "menu"
+            }
+          },
+          {
+            "name": "outlet",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "siddhartha",
+                "vijayanagar",
+                "bannimantap",
+                "kuvempunagar"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical menu, availability, outlet configuration and official social links"
+          },
+          "400": {
+            "description": "Invalid outlet"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Perform a customer or authorized team action",
+        "description": "Cookie rajan_customer identifies an anonymous customer. Team actions require Sites-authenticated user headers and a matching enabled server-side staff record. Origin is validated for browser writes. All request bodies are limited to 50 KB.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action"
+                ],
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "whoami",
+                      "bootstrap",
+                      "quote",
+                      "createOrder",
+                      "myOrders",
+                      "resolveQR",
+                      "serviceRequest",
+                      "getBill",
+                      "feedback",
+                      "dashboard",
+                      "orderStatus",
+                      "cashPayment",
+                      "requestStatus",
+                      "closeSession",
+                      "saveOutlet",
+                      "saveItem",
+                      "saveStaff",
+                      "createQR",
+                      "regenerateQR",
+                      "disableQR",
+                      "qrDownload",
+                      "saveBrand",
+                      "saveSubscription",
+                      "customerDetails",
+                      "startPayment",
+                      "verifyPayment",
+                      "orderHistory",
+                      "orderTimeline",
+                      "saveTokenPolicy",
+                      "notificationJobs",
+                      "retryNotification",
+                      "processJobs"
+                    ]
+                  },
+                  "outlet": {
+                    "type": "string"
+                  },
+                  "order": {
+                    "type": "string"
+                  },
+                  "session": {
+                    "type": "string"
+                  },
+                  "token": {
+                    "type": "string"
+                  },
+                  "lines": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CartLine"
+                    }
+                  },
+                  "idempotency": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 100
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "data": {
+                    "type": "object"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  },
+                  "amount": {
+                    "type": "number"
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "description": "Required at order creation unless customer details exist for the same active dine-in session. Indian mobile normalized server-side."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result; see route source for action-specific result shapes"
+          },
+          "400": {
+            "description": "Validation, permission, availability or state-transition failure"
+          },
+          "401": {
+            "description": "Sign-in required for owner authorization"
+          },
+          "403": {
+            "description": "Team authorization or same-origin check failed"
+          },
+          "413": {
+            "description": "Payload exceeds 50 KB"
+          },
+          "503": {
+            "description": "Storage unavailable; no success should be assumed"
+          }
+        }
+      }
+    },
+    "/api/hooks/razorpay": {
+      "post": {
+        "summary": "Verify Razorpay HMAC and reconcile payment capture/failure/refund",
+        "responses": {
+          "200": {
+            "description": "Processed idempotently"
+          },
+          "401": {
+            "description": "Invalid signature"
+          }
+        }
+      }
+    },
+    "/api/hooks/whatsapp": {
+      "post": {
+        "summary": "Verify Meta webhook signature and record delivery status",
+        "responses": {
+          "200": {
+            "description": "Delivery status recorded"
+          },
+          "401": {
+            "description": "Invalid signature"
+          }
+        }
+      },
+      "get": {
+        "summary": "WhatsApp webhook challenge verification",
+        "responses": {
+          "200": {
+            "description": "Verified challenge"
+          },
+          "403": {
+            "description": "Invalid verification token"
+          }
+        }
+      }
+    },
+    "/api/jobs": {
+      "post": {
+        "summary": "Process bounded notification and POS retries with trusted scheduler bearer secret",
+        "responses": {
+          "200": {
+            "description": "Queue processed"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CartLine": {
+        "type": "object",
+        "required": [
+          "key",
+          "id",
+          "qty",
+          "variant",
+          "addons",
+          "instructions"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "qty": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          },
+          "variant": {
+            "type": "string"
+          },
+          "addons": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 300
+          }
+        }
+      }
+    }
+  }
+}
