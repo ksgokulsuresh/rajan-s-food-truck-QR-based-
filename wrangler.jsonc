@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "rajans-food-truck",
+  "main": "vinext/server/fetch-handler",
+  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_date": "2026-10-02",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "site-creator-d1",
+      "database_id": "eb5ea20a-aa54-412f-9b9d-aabeec04b5ea",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}
